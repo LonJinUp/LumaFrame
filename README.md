@@ -1,5 +1,7 @@
 # LumaFrame
 
+<img src="public/brand/lumaframe-icon.png" alt="LumaFrame Logo" width="100" />
+
 本地运行的照片相框与水印工具。使用 Tauri 2、React、TypeScript 和 Rust，提供黑白灰桌面界面，支持 macOS 和 Windows。
 
 ## 下载安装
@@ -70,6 +72,10 @@ npx playwright test tests/editor.spec.ts tests/library.spec.ts tests/startup.spe
 
 ## 打包与发布
 
+采用 Git Flow：`feature/*` → `develop` 用于日常开发，每次完成修改后提交并同步远程；`master` 保持正式发布状态。只有用户明确批准发布，才从 `release/*` 合入 `master`、推送版本标签并创建正式 Release，随后回合并到 `develop`。修复正式版使用 `hotfix/*`。开发分支推送仅运行检查，不发布安装包。
+
+应用图标、网页图标和界面标识使用用户提供的品牌图片，完整原图位于 `public/brand/lumaframe-original.jpeg`。图标保留完整中心符号，增加留白、透明外边距和圆润底板；macOS 和 Windows 分别生成 ICNS / ICO。使用 `node scripts/generate-brand-icons.mjs` 生成两份平台源图，再通过 `npx tauri icon` 生成安装包图标，详见 `AGENTS.md`。
+
 在对应平台运行：
 
 ```sh
@@ -84,8 +90,8 @@ npm run desktop:build -- --bundles nsis
 推送 `v*` 标签会触发 GitHub Actions：先运行前端构建、单元与浏览器检查，再分别构建 Apple Silicon、Intel Mac 和 Windows x64 安装包。三个构建全部成功后发布 GitHub Release，附固定文件名和 SHA-256 校验文件。手动触发工作流仅生成可下载的 Actions artifacts，不自动创建 Release。
 
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.1
+git push origin v0.1.1
 ```
 
 发布新版本前同步修改 `package.json`、`package-lock.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 和 `src-tauri/tauri.conf.json` 中的版本。
