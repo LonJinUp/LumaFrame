@@ -1,0 +1,99 @@
+import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+test('imports a photo, adjusts the frame and exports the rendered image', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('http://127.0.0.1:1420');
+  await expect(page.locator('canvas')).toHaveJSProperty('width', 1600);
+  await page.screenshot({ path: '/private/tmp/lumaframe-preview.png', fullPage: true });
+  const fixture = await page.locator('canvas').evaluate(canvas => (canvas as HTMLCanvasElement).toDataURL().split(',')[1]);
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'my-photo.png', mimeType: 'image/png', buffer: Buffer.from(fixture, 'base64') });
+  await expect(page.getByRole('status')).toHaveText('已导入 1 张照片');
+  await expect(page.locator('.photo-select img')).toHaveJSProperty('naturalWidth', 112);
+  await expect(page.locator('.photo-item')).toHaveCount(1);
+  await page.getByRole('button', { name: '纯粹', exact: true }).click();
+  await page.getByRole('slider', { name: '留白宽度' }).fill('0');
+  await page.getByRole('tab', { name: '水印' }).click();
+  await page.getByLabel('签名文字').fill('My photograph');
+  await page.getByRole('tab', { name: '导出' }).click();
+  await page.getByLabel('图片格式').selectOption('png');
+  const downloadEvent = page.waitForEvent('download');
+  await page.getByRole('button', { name: '导出当前照片', exact: true }).click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toBe('my-photo-lumaframe.png');
+  await download.saveAs('/private/tmp/lumaframe-export.png');
+  await expect(page.getByRole('status')).toHaveText('已导出 1 张照片');
+  expect(errors).toEqual([]);
+});
+
+test('rejects unsupported files without losing the current photo', async ({ page }) => {
+  await page.goto('http://127.0.0.1:1420');
+  await expect(page.locator('canvas')).toHaveJSProperty('width', 1600);
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'photo.heic', mimeType: 'image/heic', buffer: Buffer.from('unsupported') });
+  await expect(page.getByRole('status')).toContainText('首版支持 JPEG 和 PNG');
+  await expect(page.locator('.photo-item')).toHaveCount(1);
+});
+
+test('renders camera logos and includes a custom logo in the exported PNG', async ({ page }) => {
+  await page.goto('http://127.0.0.1:1420');
+  await expect(page.locator('canvas')).toHaveJSProperty('width', 1600);
+  const withLogo = await page.locator('canvas').evaluate(canvas => (canvas as HTMLCanvasElement).toDataURL());
+  await page.getByRole('tab', { name: '水印' }).click();
+  await expect(page.getByText('已识别：FUJIFILM · 富士')).toBeVisible();
+  await page.getByLabel('显示相机 Logo').uncheck();
+  await expect.poll(() => page.locator('canvas').evaluate(canvas => (canvas as HTMLCanvasElement).toDataURL())).not.toBe(withLogo);
+  const custom = await page.evaluate(() => {
+    const canvas = document.createElement('canvas'); canvas.width = 120; canvas.height = 40;
+    const context = canvas.getContext('2d')!; context.fillStyle = '#ff0000'; context.fillRect(0, 0, 120, 40);
+    return canvas.toDataURL().split(',')[1];
+  });
+  await page.getByLabel('上传自定义 Logo', { exact: true }).setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(custom, 'base64') });
+  await expect(page.getByLabel('Logo 来源')).toHaveValue('custom');
+  await expect(page.getByLabel('显示相机 Logo')).toBeChecked();
+  await page.getByRole('tab', { name: '导出' }).click();
+  await page.getByLabel('图片格式').selectOption('png');
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: '导出当前照片', exact: true }).click();
+  const file = await (await downloading).path();
+  const encoded = (await readFile(file!)).toString('base64');
+  const redPixels = await page.evaluate(async source => {
+    const image = new Image(); image.src = `data:image/png;base64,${source}`; await image.decode();
+    const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+    const context = canvas.getContext('2d')!; context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let count = 0;
+    for (let offset = 0; offset < pixels.length; offset += 4) if (pixels[offset] > 250 && pixels[offset + 1] < 5 && pixels[offset + 2] < 5) count++;
+    return count;
+  }, encoded);
+  expect(redPixels).toBeGreaterThan(100);
+});
+
+test('all repository SVG variants decode and remain exportable offline', async ({ page }) => {
+  await page.goto('http://127.0.0.1:1420');
+  await expect(page.locator('canvas')).toHaveJSProperty('width', 1600);
+  const results = await page.evaluate(async () => {
+    const modulePath = '/src/brands.ts';
+    const { brands, loadBrand } = await import(modulePath);
+    const results = [];
+    for (const brand of brands) {
+      for (const style of ['original', 'black', 'white']) {
+        const image = await loadBrand(brand.id, style);
+        const canvas = document.createElement('canvas'); canvas.width = 400; canvas.height = 200;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0, 400, 200);
+        const pixels = context.getImageData(0, 0, 400, 200).data;
+        let painted = false;
+        for (let offset = 3; offset < pixels.length; offset += 4) if (pixels[offset]) { painted = true; break; }
+        results.push({ id: brand.id, style, valid: image.naturalWidth > 0 && image.naturalHeight > 0 && painted && canvas.toDataURL().startsWith('data:image/png') });
+      }
+    }
+    return results;
+  });
+  expect(results).toHaveLength(36);
+  expect(results.filter(result => !result.valid)).toEqual([]);
+  await page.getByRole('tab', { name: '水印' }).click();
+  await page.getByLabel('Logo 来源').selectOption('canon');
+  await page.getByLabel('Logo 配色').selectOption('white');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});

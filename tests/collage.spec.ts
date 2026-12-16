@@ -1,0 +1,46 @@
+import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+test('creates a multi-photo collage, changes order and exports the selected size', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('http://127.0.0.1:1420');
+  await page.getByRole('button', { name: '拼图', exact: true }).click();
+  await expect(page.getByRole('button', { name: '导出拼图', exact: true })).toBeDisabled();
+  const fixtures = await page.evaluate(() => ['#ff0000', '#00ff00', '#0000ff', '#ffff00'].map(color => {
+    const canvas = document.createElement('canvas'); canvas.width = 300; canvas.height = 200;
+    const context = canvas.getContext('2d')!; context.fillStyle = color; context.fillRect(0, 0, 300, 200);
+    return canvas.toDataURL().split(',')[1];
+  }));
+  await page.locator('input[type=file]').first().setInputFiles(fixtures.map((source, index) => ({ name: `photo-${index}.png`, mimeType: 'image/png', buffer: Buffer.from(source, 'base64') })));
+  await expect(page.getByRole('status')).toHaveText('已导入 4 张照片');
+  await expect(page.getByRole('button', { name: '导出拼图', exact: true })).toBeEnabled();
+  await expect(page.locator('.art-templates button')).toHaveCount(4);
+  await page.getByText('基础拼接 · 10 种', { exact: true }).click();
+  await page.getByRole('button', { name: '左大右小（3张）', exact: true }).click();
+  await page.getByLabel('画布比例').selectOption('3:4');
+  await page.getByRole('tab', { name: '照片', exact: true }).click();
+  await page.getByLabel('拼图位置 1 的照片').selectOption({ label: 'photo-2.png' });
+  await expect(page.getByLabel('拼图位置 1 的照片').locator('option:checked')).toHaveText('photo-2.png');
+  await expect(page.getByLabel('拼图位置 3 的照片').locator('option:checked')).toHaveText('photo-0.png');
+  await page.getByRole('slider', { name: '格内放大' }).fill('1.5');
+  await page.getByRole('slider', { name: '裁切水平位置' }).fill('75');
+  await page.getByRole('tab', { name: '水印', exact: true }).click();
+  await page.getByLabel('拼图标题', { exact: true }).fill('旅行记录');
+  await page.getByRole('tab', { name: '导出', exact: true }).click();
+  await page.getByLabel('拼图导出长边').selectOption('2048');
+  await page.getByLabel('图片格式').selectOption('png');
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: '保存拼图', exact: true }).click();
+  const downloaded = await pending;
+  const bytes = await readFile((await downloaded.path())!);
+  expect(bytes.readUInt32BE(16)).toBe(1536); expect(bytes.readUInt32BE(20)).toBe(2048);
+  await expect(page.getByRole('status')).toHaveText('拼图已导出');
+  await page.getByRole('tab', { name: '布局', exact: true }).click();
+  await page.getByText('基础拼接 · 10 种', { exact: true }).click();
+  await page.getByRole('button', { name: '九宫格（9张）', exact: true }).click();
+  await expect(page.getByRole('button', { name: '导出拼图', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: '单张', exact: true }).click();
+  await expect(page.getByRole('tab', { name: '相框', exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
