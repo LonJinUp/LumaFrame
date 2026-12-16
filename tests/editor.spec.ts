@@ -1,12 +1,14 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 test('imports a photo, adjusts the frame and exports the rendered image', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('http://127.0.0.1:1420');
   await expect(page.locator('canvas')).toHaveJSProperty('width', 1600);
-  await page.screenshot({ path: '/private/tmp/lumaframe-preview.png', fullPage: true });
+  await page.screenshot({ path: join(tmpdir(), 'lumaframe-preview.png'), fullPage: true });
   const fixture = await page.locator('canvas').evaluate(canvas => (canvas as HTMLCanvasElement).toDataURL().split(',')[1]);
   await page.locator('input[type=file]').first().setInputFiles({ name: 'my-photo.png', mimeType: 'image/png', buffer: Buffer.from(fixture, 'base64') });
   await expect(page.getByRole('status')).toHaveText('已导入 1 张照片');
@@ -22,7 +24,7 @@ test('imports a photo, adjusts the frame and exports the rendered image', async 
   await page.getByRole('button', { name: '导出当前照片', exact: true }).click();
   const download = await downloadEvent;
   expect(download.suggestedFilename()).toBe('my-photo-lumaframe.png');
-  await download.saveAs('/private/tmp/lumaframe-export.png');
+  await download.saveAs(join(tmpdir(), 'lumaframe-export.png'));
   await expect(page.getByRole('status')).toHaveText('已导出 1 张照片');
   expect(errors).toEqual([]);
 });
