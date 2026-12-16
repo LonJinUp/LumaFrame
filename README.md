@@ -1,5 +1,7 @@
 # LumaFrame
 
+<img src="public/brand/lumaframe-icon.png" alt="LumaFrame Logo" width="100" />
+
 本地运行的照片相框与水印工具。使用 Tauri 2、React、TypeScript 和 Rust，提供黑白灰桌面界面，支持 macOS 和 Windows。
 
 ## 下载安装
@@ -69,6 +71,10 @@ npx playwright test tests/editor.spec.ts tests/library.spec.ts tests/startup.spe
 隐藏拼图的旧端到端测试暂不纳入发布检查，排版单元测试仍保留。
 
 ## 打包与发布
+
+采用 Git Flow：`feature/*` → `develop` 用于日常开发，每次完成修改后提交并同步远程；`master` 保持正式发布状态。只有用户明确批准发布，才从 `release/*` 合入 `master`、推送版本标签并创建正式 Release，随后回合并到 `develop`。修复正式版使用 `hotfix/*`。开发分支推送仅运行检查，不发布安装包。
+
+应用图标、网页图标和界面标识使用用户提供的品牌图片，完整原图位于 `public/brand/lumaframe-original.jpeg`，应用图标裁取中心符号以保证小尺寸辨识度。平台图标可用 `npx tauri icon public/brand/lumaframe-icon.png` 重新生成。
 
 在对应平台运行：
 
