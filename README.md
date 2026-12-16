@@ -90,8 +90,8 @@ npm run desktop:build -- --bundles nsis
 推送 `v*` 标签会触发 GitHub Actions：先运行前端构建、单元与浏览器检查，再分别构建 Apple Silicon、Intel Mac 和 Windows x64 安装包。三个构建全部成功后发布 GitHub Release，附固定文件名和 SHA-256 校验文件。手动触发工作流仅生成可下载的 Actions artifacts，不自动创建 Release。
 
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.1
+git push origin v0.1.1
 ```
 
 发布新版本前同步修改 `package.json`、`package-lock.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 和 `src-tauri/tauri.conf.json` 中的版本。
