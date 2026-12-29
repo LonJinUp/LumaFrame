@@ -246,3 +246,7 @@ details[open] summary { margin-bottom: 12px; }
   button, .tabs, .photo-item.selected { border: 1px solid #555; }
   .stage-caption, .stage-footer, .metadata-strip { color: #eee; }
 }
+
+.device-body-screen { position: relative; margin: 10px 0; background: #d8d8d8; cursor: crosshair; touch-action: none; user-select: none; }
+.device-body-screen img { display: block; width: 100%; pointer-events: none; }
+.device-body-screen > span { position: absolute; border: 1px solid #fff; background: #ffffff26; box-shadow: 0 0 0 1px #222; pointer-events: none; }

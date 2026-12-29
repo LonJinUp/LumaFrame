@@ -1,4 +1,5 @@
-import type { Metadata, Photo, Settings } from './engine';
+import type { Photo, Settings } from './engine';
+import { deviceKey, type DeviceBody } from './deviceBody';
 
 function drawFitted(
   context: CanvasRenderingContext2D, image: HTMLImageElement,
@@ -84,64 +85,6 @@ function screen(context: CanvasRenderingContext2D, image: HTMLImageElement, x: n
   context.restore();
 }
 
-function isPhone({ make = '', camera }: Metadata) {
-  return /\b(?:apple|iphone|ipad|pixel|samsung|galaxy|xiaomi|redmi|huawei|honor|oneplus|oppo|vivo|realme|nothing|motorola|google|xperia)\b/i.test(`${make} ${camera}`);
-}
-
-function drawCamera(context: CanvasRenderingContext2D, image: HTMLImageElement, metadata: Metadata) {
-  const centeredFinder = !/\b(?:x100\w*|x-pro\w*|x-e\d\w*|ilce-6\d+\w*|ricoh|dsc-rx\w*)\b/i.test(`${metadata.make ?? ''} ${metadata.camera}`);
-  const finderX = centeredFinder ? 62 : 11;
-  context.fillStyle = '#202227';
-  rounded(context, finderX, 1, 44, 27, 8);
-  context.fill();
-  rounded(context, 139, 10, 24, 14, 3);
-  context.fill();
-
-  const body = context.createLinearGradient(0, 15, 0, 122);
-  body.addColorStop(0, '#45474b');
-  body.addColorStop(0.18, '#292a2f');
-  body.addColorStop(1, '#121316');
-  context.fillStyle = body;
-  rounded(context, 1, 16, 174, 105, 13);
-  context.fill();
-  context.lineWidth = 1.2;
-  context.strokeStyle = '#96989d';
-  context.stroke();
-
-  context.fillStyle = '#111215';
-  rounded(context, finderX + 9, 6, 26, 12, 4);
-  context.fill();
-  context.fillStyle = '#62656c';
-  rounded(context, finderX + 14, 9, 16, 5, 2);
-  context.fill();
-
-  context.fillStyle = '#08090b';
-  rounded(context, 10, 28, 128, 83, 5);
-  context.fill();
-  screen(context, image, 13, 31, 122, 77, 3);
-
-  context.strokeStyle = '#656970';
-  for (const [x, y, radius] of [[151, 38, 3], [152, 71, 10], [152, 71, 3], [151, 99, 3]]) {
-    context.beginPath();
-    context.arc(x, y, radius, 0, 2 * Math.PI);
-    context.stroke();
-  }
-}
-
-function drawPhone(context: CanvasRenderingContext2D, image: HTMLImageElement, width: number, height: number) {
-  context.fillStyle = '#1b1c20';
-  rounded(context, 1, 1, width - 2, height - 2, 12);
-  context.fill();
-  context.strokeStyle = '#aaaeb6';
-  context.lineWidth = 1.3;
-  context.stroke();
-  screen(context, image, 5, 5, width - 10, height - 10, 9);
-  context.fillStyle = '#181a1f';
-  context.beginPath();
-  context.arc(width > height ? 10 : width / 2, width > height ? height / 2 : 10, 1.6, 0, 2 * Math.PI);
-  context.fill();
-}
-
 export function renderDeviceFrame(context: CanvasRenderingContext2D, { image, metadata }: Photo, settings: Settings, logo?: HTMLImageElement) {
   const width = image.naturalWidth;
   const height = image.naturalHeight;
@@ -166,22 +109,24 @@ export function renderDeviceFrame(context: CanvasRenderingContext2D, { image, me
   const date = settings.showDate ? metadata.date : '';
   const hasLogo = settings.showLogo && logo;
   const captionHeight = (hasLogo ? 25 : 0) + (model ? 24 : 0) + (params ? 19 : 0) + (date ? 17 : 0);
-  const phone = isPhone(metadata);
-  const tall = width < height;
-  const deviceWidth = phone ? (tall ? 87 : 176) : 176;
-  const deviceHeight = phone ? (tall ? 176 : 87) : 122;
-  const stackHeight = deviceHeight + (captionHeight ? 16 + captionHeight : 0);
-  const scale = Math.min(half * 0.74 / 176, height * 0.78 / stackHeight);
+  const body = settings.deviceBodies?.get(deviceKey(metadata));
+  const deviceWidth = 176;
+  const deviceHeight = body ? deviceWidth * body.image.naturalHeight / body.image.naturalWidth : 0;
+  const gap = body && captionHeight ? 16 : 0;
+  const stackHeight = deviceHeight + gap + captionHeight;
+  const drawBody = (asset: DeviceBody) => {
+    const left = -deviceWidth / 2;
+    const { x, y, w, h } = asset.screen;
+    context.drawImage(asset.image, left, 0, deviceWidth, deviceHeight);
+    screen(context, image, left + x * deviceWidth, y * deviceHeight, w * deviceWidth, h * deviceHeight, 0);
+  };
+  const scale = Math.min(half * 0.74 / 176, height * 0.78 / Math.max(1, stackHeight));
   context.translate(half / 2, (height - stackHeight * scale) / 2);
   context.scale(scale, scale);
 
-  context.save();
-  context.translate(-deviceWidth / 2, 0);
-  if (phone) drawPhone(context, image, deviceWidth, deviceHeight);
-  else drawCamera(context, image, metadata);
-  context.restore();
+  if (body) drawBody(body);
 
-  let top = deviceHeight + 16;
+  let top = deviceHeight + gap;
   if (hasLogo) {
     const backing = settings.logoStyle === 'white' && settings.logoBrand !== 'custom' ? '#25262a' : '#ffffff';
     context.fillStyle = backing;

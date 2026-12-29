@@ -2,10 +2,11 @@ import exifr from 'exifr';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { detectBrand, loadBrand, type LogoChoice, type LogoStyle } from './brands';
 import { renderDeviceFrame } from './deviceFrame';
+import type { DeviceBody } from './deviceBody';
 
 export type Metadata = { camera: string; make?: string; lens: string; focal: string; aperture: string; shutter: string; iso: string; date: string };
 export type Photo = { id: string; name: string; image: HTMLImageElement; metadata: Metadata; demo?: boolean; file?: File; relativePath?: string; ready?: boolean };
-export type Settings = { template: 'gallery' | 'classic' | 'polaroid' | 'minimal' | 'device'; border: number; background: string; ink: string; signature: string; showParams: boolean; showCamera: boolean; showDate: boolean; watermark: boolean; opacity: number; format: 'jpg' | 'png'; quality: number; maxSize: number; showLogo: boolean; logoBrand: LogoChoice; logoStyle: LogoStyle; customLogo?: HTMLImageElement };
+export type Settings = { template: 'gallery' | 'classic' | 'polaroid' | 'minimal' | 'device'; border: number; background: string; ink: string; signature: string; showParams: boolean; showCamera: boolean; showDate: boolean; watermark: boolean; opacity: number; format: 'jpg' | 'png'; quality: number; maxSize: number; showLogo: boolean; logoBrand: LogoChoice; logoStyle: LogoStyle; customLogo?: HTMLImageElement; deviceBodies?: ReadonlyMap<string, DeviceBody> };
 export const defaults: Settings = { template: 'gallery', border: 5, background: '#ffffff', ink: '#232625', signature: 'Every frame, a memory.', showParams: true, showCamera: true, showDate: false, watermark: true, opacity: 80, format: 'jpg', quality: 95, maxSize: 0, showLogo: true, logoBrand: 'auto', logoStyle: 'original' };
 
 export function layout(width: number, height: number, settings: Settings) {
