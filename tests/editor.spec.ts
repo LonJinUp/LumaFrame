@@ -61,6 +61,20 @@ test('device frame keeps the original ratio and exports the full photo beside th
   await page.getByRole('button', { name: '设备相框', exact: true }).click();
   await expect(page.locator('canvas')).toHaveJSProperty('width', 600);
   await expect(page.locator('canvas')).toHaveJSProperty('height', 400);
+  await page.getByText('编辑拍摄信息', { exact: true }).click();
+  await page.getByRole('textbox', { name: '相机型号' }).fill('FUJIFILM X-T5');
+  const body = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 176;
+    canvas.height = 122;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#00ff00';
+    context.fillRect(0, 0, 176, 122);
+    return canvas.toDataURL().split(',')[1];
+  });
+  await page.getByLabel('导入机身背面照片').setInputFiles({ name: 'body.png', mimeType: 'image/png', buffer: Buffer.from(body, 'base64') });
+  const bodyImage = page.getByAltText('FUJIFILM X-T5 机身照片');
+  await expect(bodyImage).toHaveJSProperty('naturalWidth', 176);
   await page.getByRole('tab', { name: '导出' }).click();
   await page.getByLabel('图片格式').selectOption('png');
 
@@ -77,7 +91,7 @@ test('device frame keeps the original ratio and exports the full photo beside th
     const context = canvas.getContext('2d')!;
     context.drawImage(photo, 0, 0);
     const pixel = (x: number, y: number) => Array.from(context.getImageData(x, y, 1, 1).data).slice(0, 3);
-    return { size: [photo.width, photo.height], red: pixel(599, 101), blue: pixel(599, 298), margin: pixel(450, 50), blurred: pixel(8, 200), screen: pixel(130, 180) };
+    return { size: [photo.width, photo.height], red: pixel(599, 101), blue: pixel(599, 298), margin: pixel(450, 50), blurred: pixel(8, 200), screen: pixel(130, 137) };
   }, image.toString('base64'));
   expect(size).toEqual([600, 400]);
   expect(red).toEqual([240, 0, 0]);
