@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { unzipSync } from 'fflate';
 
 test('imports a photo, adjusts the frame and exports the rendered image', async ({ page }) => {
   const errors: string[] = [];
@@ -35,6 +36,64 @@ test('rejects unsupported files without losing the current photo', async ({ page
   await page.locator('input[type=file]').first().setInputFiles({ name: 'photo.heic', mimeType: 'image/heic', buffer: Buffer.from('unsupported') });
   await expect(page.getByRole('status')).toContainText('首版支持 JPEG 和 PNG');
   await expect(page.locator('.photo-item')).toHaveCount(1);
+});
+
+test('device frame keeps the original ratio and exports the full photo beside the blurred copy', async ({ page }) => {
+  await page.goto('http://127.0.0.1:1420');
+  async function createPhoto(width: number, height: number) {
+    const encoded = await page.evaluate(({ width, height }) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = '#f00000';
+      context.fillRect(0, 0, width, height / 2);
+      context.fillStyle = '#0000f0';
+      context.fillRect(0, height / 2, width, height / 2);
+      return canvas.toDataURL().split(',')[1];
+    }, { width, height });
+    return Buffer.from(encoded, 'base64');
+  }
+  await page.locator('input[type=file]').first().setInputFiles([
+    { name: 'landscape.png', mimeType: 'image/png', buffer: await createPhoto(600, 400) },
+    { name: 'portrait.png', mimeType: 'image/png', buffer: await createPhoto(400, 600) },
+  ]);
+  await page.getByRole('button', { name: '设备相框', exact: true }).click();
+  await expect(page.locator('canvas')).toHaveJSProperty('width', 600);
+  await expect(page.locator('canvas')).toHaveJSProperty('height', 400);
+  await page.getByRole('tab', { name: '导出' }).click();
+  await page.getByLabel('图片格式').selectOption('png');
+
+  const single = page.waitForEvent('download');
+  await page.getByRole('button', { name: '导出当前照片' }).click();
+  const image = await readFile((await (await single).path())!);
+  const { size, red, blue, margin, blurred, screen } = await page.evaluate(async source => {
+    const photo = new Image();
+    photo.src = `data:image/png;base64,${source}`;
+    await photo.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = photo.width;
+    canvas.height = photo.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(photo, 0, 0);
+    const pixel = (x: number, y: number) => Array.from(context.getImageData(x, y, 1, 1).data).slice(0, 3);
+    return { size: [photo.width, photo.height], red: pixel(599, 101), blue: pixel(599, 298), margin: pixel(450, 50), blurred: pixel(8, 200), screen: pixel(130, 180) };
+  }, image.toString('base64'));
+  expect(size).toEqual([600, 400]);
+  expect(red).toEqual([240, 0, 0]);
+  expect(blue).toEqual([0, 0, 240]);
+  expect(margin).toEqual([255, 255, 255]);
+  const [mixedRed, , mixedBlue] = blurred;
+  expect(Math.min(mixedRed, mixedBlue)).toBeGreaterThan(35);
+  expect(screen).toEqual([240, 0, 0]);
+
+  await page.getByRole('button', { name: '全选' }).click();
+  const batch = page.waitForEvent('download');
+  await page.getByRole('button', { name: '批量导出（2 张）' }).click();
+  const entries = unzipSync(await readFile((await (await batch).path())!));
+  expect(Buffer.from(entries['landscape-lumaframe.png'])).toEqual(image);
+  const portrait = Buffer.from(entries['portrait-lumaframe.png']);
+  expect([portrait.readUInt32BE(16), portrait.readUInt32BE(20)]).toEqual([400, 600]);
 });
 
 test('renders camera logos and includes a custom logo in the exported PNG', async ({ page }) => {
