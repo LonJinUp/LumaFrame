@@ -1,5 +1,7 @@
 import type { Metadata } from './engine';
 
+export const deviceFrameEnabled = false;
+
 export type ScreenArea = { x: number; y: number; w: number; h: number };
 export type DeviceBody = { image: HTMLImageElement; screen: ScreenArea };
 

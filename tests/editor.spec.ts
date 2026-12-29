@@ -3,12 +3,14 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { unzipSync } from 'fflate';
+import { deviceFrameEnabled } from '../src/deviceBody';
 
 test('imports a photo, adjusts the frame and exports the rendered image', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('http://127.0.0.1:1420');
   await expect(page.locator('canvas')).toHaveJSProperty('width', 1600);
+  await expect(page.getByRole('button', { name: '设备相框', exact: true })).toHaveCount(deviceFrameEnabled ? 1 : 0);
   await page.screenshot({ path: join(tmpdir(), 'lumaframe-preview.png'), fullPage: true });
   const fixture = await page.locator('canvas').evaluate(canvas => (canvas as HTMLCanvasElement).toDataURL().split(',')[1]);
   await page.locator('input[type=file]').first().setInputFiles({ name: 'my-photo.png', mimeType: 'image/png', buffer: Buffer.from(fixture, 'base64') });
@@ -39,6 +41,7 @@ test('rejects unsupported files without losing the current photo', async ({ page
 });
 
 test('device frame keeps the original ratio and exports the full photo beside the blurred copy', async ({ page }) => {
+  test.skip(!deviceFrameEnabled, 'Device frame is temporarily hidden');
   await page.goto('http://127.0.0.1:1420');
   async function createPhoto(width: number, height: number) {
     const encoded = await page.evaluate(({ width, height }) => {
