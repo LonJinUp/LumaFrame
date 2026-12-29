@@ -1,13 +1,15 @@
 import exifr from 'exifr';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { detectBrand, loadBrand, type LogoChoice, type LogoStyle } from './brands';
+import { renderDeviceFrame } from './deviceFrame';
 
 export type Metadata = { camera: string; make?: string; lens: string; focal: string; aperture: string; shutter: string; iso: string; date: string };
 export type Photo = { id: string; name: string; image: HTMLImageElement; metadata: Metadata; demo?: boolean; file?: File; relativePath?: string; ready?: boolean };
-export type Settings = { template: 'gallery' | 'classic' | 'polaroid' | 'minimal'; border: number; background: string; ink: string; signature: string; showParams: boolean; showCamera: boolean; showDate: boolean; watermark: boolean; opacity: number; format: 'jpg' | 'png'; quality: number; maxSize: number; showLogo: boolean; logoBrand: LogoChoice; logoStyle: LogoStyle; customLogo?: HTMLImageElement };
+export type Settings = { template: 'gallery' | 'classic' | 'polaroid' | 'minimal' | 'device'; border: number; background: string; ink: string; signature: string; showParams: boolean; showCamera: boolean; showDate: boolean; watermark: boolean; opacity: number; format: 'jpg' | 'png'; quality: number; maxSize: number; showLogo: boolean; logoBrand: LogoChoice; logoStyle: LogoStyle; customLogo?: HTMLImageElement };
 export const defaults: Settings = { template: 'gallery', border: 5, background: '#ffffff', ink: '#232625', signature: 'Every frame, a memory.', showParams: true, showCamera: true, showDate: false, watermark: true, opacity: 80, format: 'jpg', quality: 95, maxSize: 0, showLogo: true, logoBrand: 'auto', logoStyle: 'original' };
 
 export function layout(width: number, height: number, settings: Settings) {
+  if (settings.template === 'device') return { border: 0, footer: 0, width, height };
   const border = Math.round(width * settings.border / 100);
   const footer = settings.template === 'minimal' ? 0 : Math.round(width * (settings.template === 'polaroid' ? 0.22 : settings.template === 'classic' && settings.showLogo ? 0.17 : 0.13));
   return { border, footer, width: width + border * 2, height: height + border * 2 + footer };
@@ -46,23 +48,28 @@ const decodedPhotos = new Map<string, Photo>();
 
 export async function ensurePhoto(photo: Photo): Promise<Photo> {
   if (!photo.file || photo.ready) return photo;
+  const withEdits = (loaded: Photo): Photo => ({
+    ...photo,
+    image: loaded.image,
+    metadata: { ...loaded.metadata, ...Object.fromEntries(Object.entries(photo.metadata).filter(([, value]) => value !== '')) },
+    ready: true,
+  });
   const cached = decodedPhotos.get(photo.id);
-  if (cached) { decodedPhotos.delete(photo.id); decodedPhotos.set(photo.id, cached); return cached; }
+  if (cached) { decodedPhotos.delete(photo.id); decodedPhotos.set(photo.id, cached); return withEdits(cached); }
   const pending = loadingPhotos.get(photo.id);
-  if (pending) return pending;
+  if (pending) return withEdits(await pending);
   const loading = loadPhoto(photo.file).then(loaded => {
-    const result = { ...photo, image: loaded.image, metadata: { ...loaded.metadata, ...Object.fromEntries(Object.entries(photo.metadata).filter(([, value]) => value !== '')) }, ready: true };
-    decodedPhotos.set(photo.id, result);
+    decodedPhotos.set(photo.id, loaded);
     while (decodedPhotos.size > 3) {
       const oldest = decodedPhotos.keys().next().value!;
       const removed = decodedPhotos.get(oldest)!;
       URL.revokeObjectURL(removed.image.src);
       decodedPhotos.delete(oldest);
     }
-    return result;
+    return loaded;
   }).finally(() => loadingPhotos.delete(photo.id));
   loadingPhotos.set(photo.id, loading);
-  return loading;
+  return withEdits(await loading);
 }
 
 export function disposePhoto(photo: Photo) {
@@ -88,6 +95,11 @@ export async function render(canvas: HTMLCanvasElement, photo: Photo, settings: 
   canvas.height = Math.max(1, Math.round(original.height * scale));
   const context = canvas.getContext('2d');
   if (!context) throw new Error('无法创建图像画布');
+  if (settings.template === 'device') {
+    context.scale(canvas.width / original.width, canvas.height / original.height);
+    renderDeviceFrame(context, photo, settings, settings.logoBrand === 'custom' ? settings.customLogo : brandImage);
+    return;
+  }
   context.scale(scale, scale);
   context.fillStyle = settings.background;
   context.fillRect(0, 0, original.width, original.height);

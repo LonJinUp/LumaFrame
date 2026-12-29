@@ -177,6 +177,9 @@ h1 { font-size: 12px; font-weight: 500; margin: 0; overflow: hidden; text-overfl
 .template-art.classic > span, .template-art.polaroid > span { left: 50%; transform: translateX(-50%); }
 .template-art.polaroid { padding-bottom: 24px; }
 .template-art.minimal { padding: 4px; }
+.template-art.device { padding: 12px 5px 12px calc(50% + 5px); background: linear-gradient(90deg, #797b7d 50%, #fff 50%); }
+.template-art.device > span { top: 23px; bottom: auto; left: 25%; transform: translateX(-50%); width: 28px; height: 16px; border: 2px solid #323336; border-radius: 4px; background: #b8b9ba; }
+.template-art.device > span::after { content: ''; position: absolute; top: 19px; left: 5px; right: 5px; height: 2px; background: #dedfe0; }
 .template-description { font-size: 10px; color: var(--secondary); margin: 11px 0 20px; }
 .control-group { border-top: 1px solid #e2e2e2; padding-top: 18px; margin-top: 20px; }
 input[type=range] { width: 100%; accent-color: #333; height: 3px; cursor: pointer; display: block; margin: 17px 0 12px; }
